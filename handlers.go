@@ -249,7 +249,7 @@ func (h *Handler) serveRequest(w *responseWriter, r *http.Request, path string, 
 
 	slog.Debug("request-start", "method", r.Method, "path", logPath)
 	defer func() {
-		logRequest(repoName, r.Method, logPath, w.statusCode, time.Since(started), r.ContentLength, w.bytesWritten, atomic.LoadUint64(radosCalls))
+		logRequest(repoName, r.Method, logPath, w.statusCode, time.Since(started), body.bytesRead, w.bytesWritten, atomic.LoadUint64(radosCalls))
 		repoKey, op, blobType := classifyRequestRoute(ok, repo)
 		ttfb := time.Duration(-1)
 		if !w.firstByte.IsZero() {

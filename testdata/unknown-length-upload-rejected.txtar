@@ -12,6 +12,7 @@ sha256 blob HASH
 exec curl --http1.1 --silent --write-out '%{http_code}' --request POST --header 'Content-Type: application/octet-stream' --header 'Transfer-Encoding: chunked' --data-binary @blob 'http://127.0.0.1:'$PORT'/data/'$HASH --output response
 stdout '411'
 cmp response expected-response
+grep 'method=POST path=/data/[^ ]+ status=411 .*req_bytes=0 ' $RESTIC_RADOS_SERVER_LOG_FILE
 
 exec rados --pool $RESTIC_RADOS_SERVER_POOL ls
 ! stdout 'data/'
@@ -20,6 +21,7 @@ bin-file rand config-body 4096
 
 exec curl --http1.1 --silent --write-out '%{http_code}' --request POST --header 'Content-Type: application/octet-stream' --header 'Transfer-Encoding: chunked' --data-binary @config-body 'http://127.0.0.1:'$PORT'/config' --output /dev/null
 stdout '200'
+grep 'method=POST path=/config status=200 .*req_bytes=4096 ' $RESTIC_RADOS_SERVER_LOG_FILE
 
 exec rados --pool $RESTIC_RADOS_SERVER_POOL ls
 stdout 'config'
