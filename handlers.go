@@ -185,10 +185,11 @@ type listedBlob struct {
 }
 
 type purgeTarget struct {
-	layer     string
-	pool      string
-	namespace string
-	types     map[BlobType]bool
+	countForeign bool
+	layer        string
+	pool         string
+	namespace    string
+	types        map[BlobType]bool
 }
 
 type purgeTargetKey struct {
@@ -1262,7 +1263,9 @@ func (h *Handler) purgeTargetObjects(ctx context.Context, repo string, target *p
 				return err
 			}
 			if !targetOwns(target, object) {
-				foreign++
+				if target.countForeign {
+					foreign++
+				}
 				return nil
 			}
 			slog.Debug("purging object", "repo", repo, "object", object, "layer", target.layer)
@@ -1292,14 +1295,20 @@ func targetOwns(target *purgeTarget, object string) bool {
 }
 
 func (h *Handler) purgeTargets(repo string) ([]*purgeTarget, error) {
-	byKey := make(map[purgeTargetKey]*purgeTarget)
+	lastPass := make(map[purgeTargetKey]*purgeTarget)
 	var targets []*purgeTarget
 	add := func(layer string, config *BlobPool, blobType BlobType) {
 		key := purgeTargetKey{pool: config.Pool, namespace: config.Namespace}
-		target := byKey[key]
-		if target == nil {
-			target = &purgeTarget{layer: layer, pool: config.Pool, namespace: config.Namespace, types: make(map[BlobType]bool)}
-			byKey[key] = target
+		target := lastPass[key]
+		if target == nil || target.layer != layer {
+			if target != nil {
+				target.countForeign = false
+			}
+			target = &purgeTarget{
+				layer: layer, pool: config.Pool, namespace: config.Namespace,
+				types: make(map[BlobType]bool), countForeign: true,
+			}
+			lastPass[key] = target
 			targets = append(targets, target)
 		}
 		target.types[blobType] = true

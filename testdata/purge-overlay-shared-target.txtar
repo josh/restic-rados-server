@@ -1,0 +1,42 @@
+create-pool shared
+envsubst config.tmpl config.json
+sha256 blob HASH
+exec rados --pool $CEPH_POOL_SHARED --namespace b put data/$HASH blob
+exec rados --pool $CEPH_POOL_SHARED --namespace c put data/$HASH blob
+exec rados --pool $CEPH_POOL_SHARED --namespace b put config blob
+exec rados --pool $CEPH_POOL_SHARED --namespace b put foreign blob
+
+exec restic-rados-server --listen $WORK/restic.sock --config config.json &server&
+wait4socket $WORK/restic.sock
+exec curl --silent --unix-socket $WORK/restic.sock --request DELETE --write-out '%{http_code}' 'http://localhost/?purge=true' --output /dev/null
+stdout '^200$'
+
+grep '(?s)object=data/[^ ]+ layer=lower.*object=data/[^ ]+ layer=upper' $RESTIC_RADOS_SERVER_LOG_FILE
+grep 'leaving foreign objects" repo=default count=1$' $RESTIC_RADOS_SERVER_LOG_FILE
+exec rados --pool $CEPH_POOL_SHARED --namespace b ls
+cmp stdout remaining
+exec rados --pool $CEPH_POOL_SHARED --namespace c ls
+! stdout '.'
+kill server
+
+-- config.tmpl --
+{
+    "repos": {
+        "default": {
+            "blob_pools": {
+                "config": {
+                    "upper": {"pool": "$CEPH_POOL_SHARED", "namespace": "a"},
+                    "lower": {"pool": "$CEPH_POOL_SHARED", "namespace": "b"}
+                },
+                "data": {
+                    "upper": {"pool": "$CEPH_POOL_SHARED", "namespace": "b"},
+                    "lower": {"pool": "$CEPH_POOL_SHARED", "namespace": "c"}
+                }
+            }
+        }
+    }
+}
+-- blob --
+stored data
+-- remaining --
+foreign
