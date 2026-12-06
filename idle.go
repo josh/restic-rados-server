@@ -3,24 +3,24 @@ package main
 import (
 	"log/slog"
 	"sync"
-	"sync/atomic"
 	"time"
 )
 
 type idleMonitor struct {
-	activeConns  atomic.Int32
-	lastActivity atomic.Int64
-	done         chan struct{}
-	closeOnce    sync.Once
-	maxIdleTime  time.Duration
+	mu          sync.Mutex
+	activeConns int
+	idleSince   time.Time
+	done        chan struct{}
+	closeOnce   sync.Once
+	maxIdleTime time.Duration
 }
 
 func newIdleMonitor(maxIdleTime time.Duration) *idleMonitor {
 	monitor := &idleMonitor{
+		idleSince:   time.Now(),
 		done:        make(chan struct{}),
 		maxIdleTime: maxIdleTime,
 	}
-	monitor.lastActivity.Store(time.Now().UnixNano())
 
 	go monitor.checkIdleTimeout()
 
@@ -28,13 +28,18 @@ func newIdleMonitor(maxIdleTime time.Duration) *idleMonitor {
 }
 
 func (im *idleMonitor) Incr() {
-	im.activeConns.Add(1)
-	im.lastActivity.Store(time.Now().UnixNano())
+	im.mu.Lock()
+	defer im.mu.Unlock()
+	im.activeConns++
 }
 
 func (im *idleMonitor) Decr() {
-	im.activeConns.Add(-1)
-	im.lastActivity.Store(time.Now().UnixNano())
+	im.mu.Lock()
+	defer im.mu.Unlock()
+	im.activeConns--
+	if im.activeConns == 0 {
+		im.idleSince = time.Now()
+	}
 }
 
 func (im *idleMonitor) Done() <-chan struct{} {
@@ -56,26 +61,25 @@ func (im *idleMonitor) checkIdleTimeout() {
 		case <-im.done:
 			return
 		case <-timer.C:
-			activeConns := im.activeConns.Load()
-			lastActivityNano := im.lastActivity.Load()
-			lastActivity := time.Unix(0, lastActivityNano)
-			idleTime := time.Since(lastActivity)
-
-			if activeConns == 0 && idleTime >= im.maxIdleTime {
-				slog.Info("server idle timeout reached, shutting down", "timeout", im.maxIdleTime)
-				im.Stop()
+			remaining := im.checkIdle()
+			if remaining <= 0 {
 				return
 			}
-
-			if activeConns == 0 {
-				remaining := im.maxIdleTime - idleTime
-				if remaining < 0 {
-					remaining = 0
-				}
-				timer.Reset(remaining)
-			} else {
-				timer.Reset(im.maxIdleTime)
-			}
+			timer.Reset(remaining)
 		}
 	}
+}
+
+func (im *idleMonitor) checkIdle() time.Duration {
+	im.mu.Lock()
+	defer im.mu.Unlock()
+	if im.activeConns > 0 {
+		return im.maxIdleTime
+	}
+	remaining := im.maxIdleTime - time.Since(im.idleSince)
+	if remaining <= 0 {
+		slog.Info("server idle timeout reached, shutting down", "timeout", im.maxIdleTime)
+		im.Stop()
+	}
+	return remaining
 }
