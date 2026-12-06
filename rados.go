@@ -216,14 +216,6 @@ func (s *striperIOContextWrapper) Remove(object string) error {
 		}
 	}
 
-	slog.Debug("rados.Delete", "object", firstObjID)
-	done := radosObserve("remove", s.radosCalls)
-	err = s.ioctx.Delete(firstObjID)
-	done(err)
-	if err != nil && !errors.Is(err, rados.ErrNotFound) {
-		return fmt.Errorf("delete first object: %w", err)
-	}
-
 	for i := numObjects; ; i++ {
 		objectID := s.getObjectID(object, i)
 		slog.Debug("rados.Stat", "object", objectID)
@@ -243,6 +235,14 @@ func (s *striperIOContextWrapper) Remove(object string) error {
 		if delErr != nil && !errors.Is(delErr, rados.ErrNotFound) {
 			return fmt.Errorf("delete orphaned object %d: %w", i, delErr)
 		}
+	}
+
+	slog.Debug("rados.Delete", "object", firstObjID)
+	done := radosObserve("remove", s.radosCalls)
+	err = s.ioctx.Delete(firstObjID)
+	done(err)
+	if err != nil && !errors.Is(err, rados.ErrNotFound) {
+		return fmt.Errorf("delete first object: %w", err)
 	}
 
 	return nil
@@ -498,7 +498,8 @@ func (s *striperIOContextWrapper) WriteObject(object string, rd io.Reader) (n in
 
 			for len(data) > 0 {
 				objectNo := writeOffset / s.objectSize
-				availableInObject := s.objectSize - (writeOffset % s.objectSize)
+				objectOffset := writeOffset % s.objectSize
+				availableInObject := s.objectSize - objectOffset
 
 				toWrite := uint64(len(data))
 				if toWrite > availableInObject {
@@ -506,12 +507,16 @@ func (s *striperIOContextWrapper) WriteObject(object string, rd io.Reader) (n in
 				}
 
 				objectID := s.getObjectID(object, objectNo)
-				slog.Debug("rados.Append", "object", objectID, "size", toWrite)
-				done := radosObserve("append", s.radosCalls)
-				err := s.ioctx.Append(objectID, data[:toWrite])
+				op, write := "append", s.ioctx.Append
+				if objectNo > 0 && objectOffset == 0 {
+					op, write = "write_full", s.ioctx.WriteFull
+				}
+				slog.Debug("writing stripe", "op", op, "object", objectID, "size", toWrite)
+				done := radosObserve(op, s.radosCalls)
+				err := write(objectID, data[:toWrite])
 				done(err)
 				if err != nil {
-					return totalRead, [32]byte{}, fmt.Errorf("append to %s: %w", objectID, err)
+					return totalRead, [32]byte{}, fmt.Errorf("%s %s: %w", op, objectID, err)
 				}
 
 				data = data[toWrite:]

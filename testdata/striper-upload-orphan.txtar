@@ -1,0 +1,18 @@
+create-pool
+bin-file rand blob 1179655
+bin-file zeros orphan 262144
+sha256 blob HASH
+exec rados --pool $RESTIC_RADOS_SERVER_POOL put data/$HASH.0000000000000001 orphan
+
+exec restic-rados-server --listen $WORK/restic.sock --max-object-size 1048576 --write-buffer-size 65536 &server&
+wait4socket $WORK/restic.sock
+exec curl --silent --unix-socket $WORK/restic.sock --data-binary @blob --write-out '%{http_code}' http://localhost/data/$HASH --output /dev/null
+stdout '^200$'
+exec curl --fail --silent --unix-socket $WORK/restic.sock http://localhost/data/$HASH --output restored
+bin-cmp restored blob
+
+exec rados --pool $RESTIC_RADOS_SERVER_POOL get data/$HASH.0000000000000001 tail
+byte-count tail
+stdout '^131079$'
+
+kill server

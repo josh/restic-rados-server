@@ -74,7 +74,7 @@ With `S = object_size` and `L = striper.size`:
 ### Write sequence
 
 1. Create stripe 0 exclusively with all four xattrs in one operation, `striper.size` set to `0`.
-2. Append data to stripe 0, then stripe 1, and so on.
+2. Append data to stripe 0. Start each continuation with a full-object write of its first chunk so it replaces any orphaned bytes. Append subsequent chunks to that stripe.
 3. Set `striper.size` to the final length.
 
 A stripe 0 whose `striper.size` is `0` while stripes hold data is an interrupted upload.
@@ -87,8 +87,8 @@ Clamp the request to `striper.size`, then read each stripe in turn. A stripe tha
 
 1. Read `striper.size` and `object_size` to compute the stripe count `N`.
 2. Delete stripes `N-1` down to `1`.
-3. Delete stripe 0 last, so the blob disappears atomically for readers.
-4. Probe stripes `N`, `N+1`, … until the first missing one, deleting any found. These are orphans left by an earlier write with a larger `object_size`.
+3. Probe stripes `N`, `N+1`, … until the first missing one, deleting any found. These can be orphans left by an earlier write.
+4. Delete stripe 0 after the sweep so a new striped upload can acquire the name.
 
 ### Coexistence with plain objects
 
@@ -136,7 +136,7 @@ An alternative implementation must:
 
 - name objects exactly as in *Object names*; ids lowercase hex only
 - treat `(pool, namespace)` as the repository boundary and add no prefix
-- never overwrite an existing object; create exclusively
+- never replace an existing logical blob; create its plain object or stripe 0 exclusively
 - stripe only `snapshots`, `data`, `index`, and only above the limit
 - write stripe 0 with all four xattrs before any data, `striper.size` last
 - write `stripe_count` = `1` and `stripe_unit` = `object_size`

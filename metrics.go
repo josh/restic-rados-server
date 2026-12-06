@@ -243,7 +243,7 @@ type serverMetricsSet struct {
 	cephReconnects *metricChild
 }
 
-var radosOpNames = []string{"stat", "read", "append", "remove", "create", "get_xattr", "set_xattr", "iter", "open_ioctx"}
+var radosOpNames = []string{"stat", "read", "append", "write_full", "remove", "create", "get_xattr", "set_xattr", "iter", "open_ioctx"}
 
 var serverMetrics = newServerMetrics()
 
