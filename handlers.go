@@ -842,11 +842,11 @@ func parseRange(values []string, size int64) (byteRange, error) {
 	if len(values) == 0 || size == 0 {
 		return byteRange{length: size}, nil
 	}
-	raw := values[0]
-	if !strings.HasPrefix(raw, "bytes=") || strings.Contains(strings.TrimPrefix(raw, "bytes="), ",") {
+	unit, spec, ok := strings.Cut(values[0], "=")
+	if !ok || len(unit) != len("bytes") || !strings.EqualFold(unit, "bytes") || strings.Contains(spec, ",") {
 		return byteRange{}, errInvalidRange
 	}
-	spec := strings.TrimSpace(strings.TrimPrefix(raw, "bytes="))
+	spec = strings.TrimSpace(spec)
 	startText, endText, ok := strings.Cut(spec, "-")
 	if !ok || strings.Contains(endText, "-") {
 		return byteRange{}, errInvalidRange
