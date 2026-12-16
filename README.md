@@ -324,7 +324,7 @@ restic backup /path/to/data
 - Changes to rendered server or Ceph configuration update the pod-template
   checksum, causing a Deployment rollout.
 - Pin and review chart and image versions together. The chart defaults the
-  image tag to `v` followed by its `appVersion`.
+  image tag to its `appVersion`.
 
 ## Advanced repository mapping
 
