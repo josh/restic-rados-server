@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -493,12 +494,7 @@ func canStripeBlobType(blobType BlobType) bool {
 }
 
 func isBlobType(blobType BlobType) bool {
-	for _, candidate := range AllBlobTypes {
-		if candidate == blobType {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(AllBlobTypes, blobType)
 }
 
 func isObjectID(id string) bool {
@@ -625,7 +621,7 @@ func (h *Handler) serveList(w *responseWriter, r *http.Request, repo string, blo
 
 func acceptsV2(header http.Header) bool {
 	for _, value := range header.Values("Accept") {
-		for _, item := range strings.Split(value, ",") {
+		for item := range strings.SplitSeq(value, ",") {
 			mediaType, params, err := mime.ParseMediaType(strings.TrimSpace(item))
 			if err != nil || !strings.EqualFold(mediaType, mimeTypeAPIV2) {
 				continue
@@ -983,8 +979,7 @@ func (h *Handler) deleteObject(repo string, blobType BlobType, objectID string, 
 	name := objectName(blobType, objectID)
 	var unsupportedStripedErr error
 	removedSupportedRepresentation := false
-	for i := len(hctx.layers) - 1; i >= 0; i-- {
-		layer := hctx.layers[i]
+	for _, layer := range slices.Backward(hctx.layers) {
 		representations := []struct {
 			name    string
 			backend RadosIOContext
@@ -1231,9 +1226,7 @@ func (h *Handler) purgeTargetObjects(ctx context.Context, repo string, target *p
 		var stopped atomic.Bool
 		var workers sync.WaitGroup
 		for range purgeDeleteWorkers {
-			workers.Add(1)
-			go func() {
-				defer workers.Done()
+			workers.Go(func() {
 				for object := range names {
 					if stopped.Load() {
 						continue
@@ -1252,7 +1245,7 @@ func (h *Handler) purgeTargetObjects(ctx context.Context, repo string, target *p
 					}
 					deleted.Add(1)
 				}
-			}()
+			})
 		}
 
 		visitErr := visitPhysicalObjects(ioctx, target.pool, target.namespace, radosCalls, func(object string) error {

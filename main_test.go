@@ -79,7 +79,6 @@ func TestScript(t *testing.T) {
 	updateScripts, _ := strconv.ParseBool(os.Getenv("UPDATE_SCRIPTS"))
 
 	for _, poolType := range []string{"replicated", "erasure"} {
-		poolType := poolType
 		t.Run(poolType, func(t *testing.T) {
 			testscript.Run(t, testscript.Params{
 				Dir:                 "testdata",
@@ -288,7 +287,7 @@ func setupCephDir(ctx context.Context, tmpDir string, out io.Writer) (string, er
 	fsid := randomUUID()
 
 	confPath := filepath.Join(tmpDir, "ceph.conf")
-	if err := os.WriteFile(confPath, []byte(fmt.Sprintf(cephConfTemplate, fsid, monAddr, tmpDir)), 0o644); err != nil {
+	if err := os.WriteFile(confPath, fmt.Appendf(nil, cephConfTemplate, fsid, monAddr, tmpDir), 0o644); err != nil {
 		return confPath, err
 	}
 
@@ -365,7 +364,7 @@ func startCephMon(t *testing.T, ctx context.Context, startupCtx context.Context,
 func startCephOsd(t *testing.T, ctx context.Context, startupCtx context.Context, confPath string, out io.Writer) error {
 	t.Helper()
 
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		osdID := strconv.Itoa(i)
 		osdUUID := randomUUID()
 		if err := runCommand(startupCtx, out, "ceph", "--conf", confPath, "osd", "new", osdUUID, osdID); err != nil {
@@ -889,7 +888,7 @@ func cmdBinCmp(ts *testscript.TestScript, neg bool, args []string) {
 	}
 
 	var diffOffset int
-	for i := 0; i < len(data1); i++ {
+	for i := range data1 {
 		if data1[i] != data2[i] {
 			diffOffset = i
 			break
@@ -899,20 +898,11 @@ func cmdBinCmp(ts *testscript.TestScript, neg bool, args []string) {
 	fmt.Fprintf(&errMsg, "  first difference at byte offset: %d (0x%x)\n\n", diffOffset, diffOffset)
 
 	const contextSize = 32
-	start := diffOffset - contextSize
-	if start < 0 {
-		start = 0
-	}
+	start := max(diffOffset-contextSize, 0)
 
-	end1 := diffOffset + contextSize
-	if end1 > len(data1) {
-		end1 = len(data1)
-	}
+	end1 := min(diffOffset+contextSize, len(data1))
 
-	end2 := diffOffset + contextSize
-	if end2 > len(data2) {
-		end2 = len(data2)
-	}
+	end2 := min(diffOffset+contextSize, len(data2))
 
 	fmt.Fprintf(&errMsg, "--- %s context (bytes %d-%d) ---\n", args[0], start, end1)
 	fmt.Fprintf(&errMsg, "%s\n", hex.Dump(data1[start:end1]))
@@ -966,7 +956,7 @@ func cmdCreatePool(ts *testscript.TestScript, neg bool, args []string) {
 	var lastCreateErr error
 	var output []byte
 
-	for attempt := 0; attempt < maxAttempts; attempt++ {
+	for attempt := range maxAttempts {
 		if attempt > 0 {
 			timer := time.NewTimer(1 * time.Second)
 			select {

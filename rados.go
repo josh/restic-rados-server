@@ -258,10 +258,7 @@ func (r *radosIOContextWrapper) ReadObject(object string, offset, length int64, 
 	remaining := length
 
 	for remaining > 0 {
-		toRead := int64(len(buffer))
-		if toRead > remaining {
-			toRead = remaining
-		}
+		toRead := min(int64(len(buffer)), remaining)
 
 		slog.Debug("rados.Read", "object", object, "offset", currentOffset, "size", toRead)
 		done := radosObserve("read", r.radosCalls)
@@ -501,10 +498,7 @@ func (s *striperIOContextWrapper) WriteObject(object string, rd io.Reader) (n in
 				objectOffset := writeOffset % s.objectSize
 				availableInObject := s.objectSize - objectOffset
 
-				toWrite := uint64(len(data))
-				if toWrite > availableInObject {
-					toWrite = availableInObject
-				}
+				toWrite := min(uint64(len(data)), availableInObject)
 
 				objectID := s.getObjectID(object, objectNo)
 				op, write := "append", s.ioctx.Append

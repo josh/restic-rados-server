@@ -78,7 +78,7 @@ func (p *poolFlags) String() string {
 }
 
 func (p *poolFlags) Set(value string) error {
-	for _, spec := range strings.Split(value, ";") {
+	for spec := range strings.SplitSeq(value, ";") {
 		spec = strings.TrimSpace(spec)
 		if spec != "" {
 			*p = append(*p, spec)
@@ -405,7 +405,7 @@ func (c *Config) loadFromEnv() error {
 		}
 		if envPool != "" {
 			var specs []string
-			for _, spec := range strings.Split(envPool, ";") {
+			for spec := range strings.SplitSeq(envPool, ";") {
 				spec = strings.TrimSpace(spec)
 				if spec != "" {
 					specs = append(specs, spec)
@@ -969,12 +969,12 @@ func parsePoolSpec(spec string) (key string, types []string, err error) {
 		return "", nil, errors.New("empty pool specification")
 	}
 
-	colonIdx := strings.Index(spec, ":")
+	before, after, ok := strings.Cut(spec, ":")
 	poolPart := spec
 	var typesPart string
-	if colonIdx != -1 {
-		poolPart = spec[:colonIdx]
-		typesPart = strings.TrimSpace(spec[colonIdx+1:])
+	if ok {
+		poolPart = before
+		typesPart = strings.TrimSpace(after)
 	}
 
 	poolPart = strings.TrimSpace(poolPart)
@@ -983,7 +983,7 @@ func parsePoolSpec(spec string) (key string, types []string, err error) {
 		return "", nil, err
 	}
 
-	if colonIdx == -1 {
+	if !ok {
 		return poolPart, []string{"*"}, nil
 	}
 
@@ -995,7 +995,7 @@ func parsePoolSpec(spec string) (key string, types []string, err error) {
 		return poolPart, []string{"*"}, nil
 	}
 
-	for _, t := range strings.Split(typesPart, ",") {
+	for t := range strings.SplitSeq(typesPart, ",") {
 		t = strings.TrimSpace(t)
 		if t == "" {
 			continue
@@ -1011,10 +1011,5 @@ func parsePoolSpec(spec string) (key string, types []string, err error) {
 }
 
 func isValidBlobTypeForMapping(bt BlobType) bool {
-	for _, valid := range AllBlobTypes {
-		if bt == valid {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(AllBlobTypes, bt)
 }

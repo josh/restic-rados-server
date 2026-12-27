@@ -402,7 +402,7 @@ func systemdListenerConfigs() []listenerConfig {
 	}
 	names := strings.Split(os.Getenv("LISTEN_FDNAMES"), ":")
 	configs := make([]listenerConfig, 0, count)
-	for offset := 0; offset < count; offset++ {
+	for offset := range count {
 		fd := systemdListenFDStart + offset
 		syscall.CloseOnExec(fd)
 		name := "LISTEN_FD_" + strconv.Itoa(fd)
